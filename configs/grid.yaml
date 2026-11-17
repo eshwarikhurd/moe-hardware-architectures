@@ -1,0 +1,9 @@
+# Sweep definition. Keys are dotted paths into base.yaml; the grid is their Cartesian product.
+# 2 placements x 2 policies x 3 batch sizes x 4 cache sizes x 2 device counts = 96 runs.
+base: base.yaml
+sweep:
+  simulator.placement: [random, topology_aware]
+  simulator.cache_policy: [lru, lru_prefetch]
+  simulator.batch_size: [1, 16, 64]
+  simulator.fast_tier_fraction: [0.0625, 0.125, 0.25, 0.5]
+  simulator.num_devices: [4, 8]

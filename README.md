@@ -35,6 +35,26 @@ architectures.
 
 Full references are exported from DBLP.
 
+## Simulator
+
+```
+configs/            base.yaml (cited hardware numbers) and grid.yaml (the sweep)
+src/moe_sim/        trace collection, characterization, placement, fast-tier cache, predictor, cost model
+notebooks/          trace collection on Colab and the notebook that rebuilds every figure
+tests/              unit tests on a small synthetic trace (no model or GPU needed)
+```
+
+Setup and tests:
+
+```
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+pytest
+```
+
+Routing traces are recorded from OLMoE-1B-7B on Colab and saved to `data/traces/`, which is not
+committed. Simulation outputs go to `results/`, which is not committed either.
+
 ## Author
 
 Eshwari Khurd
