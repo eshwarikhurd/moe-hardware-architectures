@@ -32,5 +32,12 @@ testpaths = ["tests"]
 line-length = 100
 target-version = "py310"
 
+[tool.ruff.format]
+# Notebook cells are kept short and readable by hand; they are still linted.
+exclude = ["*.ipynb"]
+
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"*.ipynb" = ["E501"]

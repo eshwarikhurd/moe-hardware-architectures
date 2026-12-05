@@ -3,8 +3,8 @@
 # and must be stated as such in the report.
 
 model:
-  # OLMoE-1B-7B (allenai/OLMoE-1B-7B-0924). VERIFY against the model card / config.json
-  # after Stage 1; collect.py records the real values in the trace metadata.
+  # OLMoE-1B-7B (allenai/OLMoE-1B-7B-0924). Checked against its config.json on 2026-12-04;
+  # collect.py records the values again in the trace's .json sidecar.
   name: allenai/OLMoE-1B-7B-0924
   num_layers: 16
   num_experts: 64          # routed experts per MoE layer
