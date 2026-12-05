@@ -11,7 +11,9 @@ Four measurements, each split by domain (prose, code):
 3. **Cross-layer predictability**: how many of layer N+1's experts the transition-table
    predictor (``moe_sim.predictor``) gets right from layer N's choices. It is fitted on the
    first ``train_fraction`` of each domain and scored on the rest. The baseline always
-   predicts the experts that were most popular at that layer in the training part.
+   predicts the experts that were most popular at that layer in the same domain's training
+   part. That is a stronger baseline than popularity over both domains, which is skewed
+   toward code's very busy experts and scores below chance on prose.
 4. **Co-occurrence**: how often two experts are picked by the same token, as lift
    (observed / expected if the two were independent). Topology-aware placement uses this.
 
@@ -168,7 +170,7 @@ def characterize(
             "reuse_shuffled": shuffled_overlap(ex, sq, rng),
             "predictor_recall": np.append(prediction_recall(shared, test, m), np.nan),
             "popular_recall": np.append(
-                popularity_recall(experts[is_train], test, num_experts, m), np.nan
+                popularity_recall(experts[is_train & sel], test, num_experts, m), np.nan
             ),
         }
         for layer in range(num_layers):
