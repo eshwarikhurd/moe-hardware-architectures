@@ -55,6 +55,11 @@ pytest
 Routing traces are recorded from OLMoE-1B-7B on Colab and saved to `data/traces/`, which is not
 committed. Simulation outputs go to `results/`, which is not committed either.
 
+1. Record traces: open `notebooks/collect_traces.ipynb` in Colab, run all, and put the two
+   downloaded files in `data/traces/`.
+2. Characterize them (tables and figures for the report's problem-characterization section):
+   `python -m moe_sim.traces.analyze --out results/characterization`
+
 ## Author
 
 Eshwari Khurd

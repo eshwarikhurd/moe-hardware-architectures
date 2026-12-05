@@ -1,8 +1,54 @@
-"""Stage 3: the hardware expert predictor proposed on slide 17.
+"""The hardware expert predictor proposed on slide 17.
 
-A transition table counts, for each layer N, how often expert i at layer N is followed
-by expert j at layer N+1. It is fitted on the training half of the trace and prefetches
-the ``prefetch_k`` most likely next-layer experts.
+For every pair of adjacent layers, a table counts how often expert ``i`` chosen at layer N
+is followed by expert ``j`` at layer N+1 for the same token. To predict layer N+1, the
+rows of the experts actually chosen at layer N are added up and the ``m`` highest
+columns are prefetched. Ties go to the expert that is more popular at layer N+1.
+
+In hardware this is a table of ``(L-1) * E * E`` small counters next to the memory
+controller. For OLMoE that is 15 * 64 * 64 = 61,440 counters, about 60 KB at 8 bits
+each. It needs no retraining of the model, unlike Pre-gated MoE.
 """
 
 from __future__ import annotations
+
+import numpy as np
+
+
+def one_hot(experts: np.ndarray, num_experts: int) -> np.ndarray:
+    """``(tokens, k)`` expert ids -> ``(tokens, num_experts)`` 0/1 matrix."""
+    out = np.zeros((experts.shape[0], num_experts), dtype=np.float64)
+    np.put_along_axis(out, experts, 1.0, axis=1)
+    return out
+
+
+class TransitionPredictor:
+    def __init__(self, num_layers: int, num_experts: int):
+        self.num_layers = num_layers
+        self.num_experts = num_experts
+        self.counts = np.zeros((num_layers - 1, num_experts, num_experts))
+        self.popularity = np.zeros((num_layers, num_experts))
+
+    def fit(self, experts: np.ndarray) -> TransitionPredictor:
+        """``experts``: ``(tokens, layers, k)`` array from the training part of a trace."""
+        hot = [one_hot(experts[:, layer], self.num_experts) for layer in range(self.num_layers)]
+        for layer in range(self.num_layers):
+            self.popularity[layer] += hot[layer].sum(axis=0)
+        for layer in range(self.num_layers - 1):
+            self.counts[layer] += hot[layer].T @ hot[layer + 1]
+        return self
+
+    def scores(self, layer: int, chosen: np.ndarray) -> np.ndarray:
+        """Score every expert at ``layer + 1`` given the experts ``chosen`` at ``layer``."""
+        tie_break = self.popularity[layer + 1] / (self.popularity[layer + 1].sum() + 1.0)
+        return self.counts[layer][np.asarray(chosen)].sum(axis=0) + 1e-3 * tie_break
+
+    def predict(self, layer: int, chosen: np.ndarray, m: int) -> np.ndarray:
+        """The ``m`` experts at ``layer + 1`` most likely to follow ``chosen`` at ``layer``."""
+        return np.argsort(-self.scores(layer, chosen), kind="stable")[:m]
+
+    def predict_batch(self, layer: int, chosen: np.ndarray, m: int) -> np.ndarray:
+        """Row-wise ``predict`` for ``chosen`` of shape ``(tokens, k)``; returns ``(tokens, m)``."""
+        tie_break = self.popularity[layer + 1] / (self.popularity[layer + 1].sum() + 1.0)
+        scores = one_hot(chosen, self.num_experts) @ self.counts[layer] + 1e-3 * tie_break
+        return np.argsort(-scores, axis=1, kind="stable")[:, :m]
