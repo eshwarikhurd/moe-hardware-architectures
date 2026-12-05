@@ -52,3 +52,16 @@ class TransitionPredictor:
         tie_break = self.popularity[layer + 1] / (self.popularity[layer + 1].sum() + 1.0)
         scores = one_hot(chosen, self.num_experts) @ self.counts[layer] + 1e-3 * tie_break
         return np.argsort(-scores, axis=1, kind="stable")[:, :m]
+
+    def usage_probability(self, layer: int, chosen: np.ndarray, top_k: int) -> np.ndarray:
+        """Probability that each layer+1 expert is used by at least one token of a batch.
+
+        ``chosen`` is ``(tokens, k)``. Each token's scores are turned into per-expert
+        probabilities summing to ``top_k`` (each capped at 1), then combined over tokens
+        as ``1 - prod(1 - p)``.
+        """
+        scores = one_hot(chosen, self.num_experts) @ self.counts[layer]
+        totals = scores.sum(axis=1, keepdims=True)
+        p = np.where(totals > 0, scores / np.maximum(totals, 1e-12) * top_k, 0.0)
+        p = np.clip(p, 0.0, 1.0)
+        return 1.0 - np.prod(1.0 - p, axis=0)

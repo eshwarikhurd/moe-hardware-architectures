@@ -22,10 +22,10 @@ def test_override_applies_and_unknown_key_raises():
         load_config(CONFIGS / "base.yaml", {"simulator.typo": 1})
 
 
-def test_grid_expands_to_96_unique_runs():
+def test_grid_expands_to_120_unique_runs():
     runs = expand_grid(CONFIGS / "grid.yaml")
-    assert len(runs) == 96
-    assert len({rid for rid, _ in runs}) == 96
+    assert len(runs) == 120
+    assert len({rid for rid, _ in runs}) == 120
 
 
 def test_run_id_is_order_independent():

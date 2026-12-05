@@ -90,3 +90,11 @@ def test_characterize_on_two_domains():
     assert len(tables["popularity"]) == 2 * 3 * 16
     s = tables["summary"].iloc[0]
     assert 0 <= s["predictor_recall"] <= 1 and 0 <= s["reuse_shuffled"] <= 1
+
+
+def test_usage_probability_is_certain_for_deterministic_transitions():
+    ex = _patterned()
+    pred = TransitionPredictor(2, 8).fit(ex)
+    prob = pred.usage_probability(0, np.array([[0, 1]]), top_k=2)
+    np.testing.assert_allclose(prob[[2, 3]], 1.0)
+    np.testing.assert_allclose(prob[[0, 1, 4, 5, 6, 7]], 0.0)

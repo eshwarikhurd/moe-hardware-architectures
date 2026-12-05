@@ -59,6 +59,9 @@ committed. Simulation outputs go to `results/`, which is not committed either.
    downloaded files in `data/traces/`.
 2. Characterize them (tables and figures for the report's problem-characterization section):
    `python -m moe_sim.traces.analyze --out results/characterization`
+3. Run the simulation grid in `configs/grid.yaml` (about 20 s on a laptop):
+   `python -m moe_sim.sweep --out results/sweep`. Each run's full config is saved next to
+   `results.csv`, so any row can be reproduced on its own.
 
 ## Author
 

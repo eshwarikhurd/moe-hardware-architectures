@@ -27,7 +27,9 @@ simulator:
   batch_size: 16           # tokens decoded together per step
   # Fast tier capacity as a fraction of the experts a device owns (across all layers).
   fast_tier_fraction: 0.25
-  prefetch_k: 8            # experts prefetched per layer by the predictor
+  prefetch_k: 8            # guesses per token when measuring predictor recall (Stage 2)
+  # Prefetch an expert when the predictor says the batch uses it with at least this probability.
+  prefetch_threshold: 0.5
   seed: 0
 
 bandwidth_GBps:
@@ -39,10 +41,14 @@ bandwidth_GBps:
   infiniband: 40
   # Insights into DeepSeek-V3 (Zhao et al., ISCA 2025): H800 NVLink, 160-400 GB/s range.
   nvlink: 400
+  # ASSUMPTION: H100 HBM3 bandwidth, the same figure used on slide 4 (3.35 TB/s).
+  # (SN40L reports ~1.8 TB/s HBM per socket.)
+  hbm: 3350
 
 cost:
   # Which link the all-to-all uses and which link refills the fast tier.
   link: nvlink             # key into bandwidth_GBps
   slow_tier: pcie_gen4     # key into bandwidth_GBps
+  fast_tier: hbm           # expert weights are read from here at every use
   # ASSUMPTION: H100-class dense FP16 peak, the same figure used on slide 4 (~990 TFLOP/s).
   peak_tflops: 990
