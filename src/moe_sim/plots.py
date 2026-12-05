@@ -176,3 +176,207 @@ def characterization_figures(
         "fig_predictability",
     )
     cooccurrence_lift(lift, layer, out)
+
+
+# ---------------------------------------------------------------------------
+# Simulation figures (from results/sweep/results.csv)
+# ---------------------------------------------------------------------------
+
+AQUA = "#00b894"
+YELLOW = "#f2a600"
+POLICY_STYLE = {
+    "lru": dict(color=ORANGE, marker="s", label="LRU"),
+    "lru_prefetch": dict(color=BLUE, marker="o", label="LRU + predictor prefetch"),
+}
+TIER_NAME = {"pcie_gen4": "PCIe Gen4, 32 GB/s", "ddr_to_hbm": "DDR→HBM, 1 TB/s (SN40L)"}
+PLACEMENT_NAME = {"random": "random", "topology_aware": "topology-aware"}
+
+
+def _pct_axis(ax, fractions):
+    ax.set_xscale("log", base=2)
+    ax.set_xticks(fractions)
+    ax.set_xticklabels([f"{f * 100:g}%" for f in fractions])
+    ax.minorticks_off()
+
+
+def hit_rate_vs_cache(res: pd.DataFrame, out: Path, devices: int = 8) -> None:
+    """Fast-tier hit rate vs fast-tier size; rows = domain, columns = batch size."""
+    r = res[(res.placement == "random") & (res.num_devices == devices)]
+    r = r[r.slow_tier == r.slow_tier.iloc[0]]  # hit rate does not depend on the slow tier
+    domains, batches = _domains(r), sorted(r.batch_size.unique())
+    fractions = sorted(r.fast_tier_fraction.unique())
+    fig, axes = plt.subplots(
+        len(domains),
+        len(batches),
+        figsize=(2.5 * len(batches), 2.1 * len(domains)),
+        sharex=True,
+        sharey=True,
+        squeeze=False,
+    )
+    for i, d in enumerate(domains):
+        for j, b in enumerate(batches):
+            ax = axes[i, j]
+            for pol, style in POLICY_STYLE.items():
+                part = r[(r.domain == d) & (r.batch_size == b) & (r.cache_policy == pol)]
+                part = part.sort_values("fast_tier_fraction")
+                ax.plot(part.fast_tier_fraction, part.hit_rate * 100, ms=4, **style)
+            _pct_axis(ax, fractions)
+            ax.set_ylim(-3, 103)
+            ax.set_title(f"{d}, batch {b}")
+            if i == len(domains) - 1:
+                ax.set_xlabel("fast tier size (% of experts)")
+        axes[i, 0].set_ylabel("hit rate (%)")
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", ncol=2, bbox_to_anchor=(0.5, 1.05))
+    fig.tight_layout()
+    save(fig, out, "fig_sim_hit_rate")
+
+
+def time_vs_cache(res: pd.DataFrame, out: Path, domain: str = "prose", devices: int = 8) -> None:
+    """Time per layer vs fast-tier size; rows = slow tier, columns = batch size (log y)."""
+    r = res[(res.placement == "random") & (res.num_devices == devices) & (res.domain == domain)]
+    tiers = [t for t in TIER_NAME if t in set(r.slow_tier)]
+    batches = sorted(r.batch_size.unique())
+    fractions = sorted(r.fast_tier_fraction.unique())
+    fig, axes = plt.subplots(
+        len(tiers),
+        len(batches),
+        figsize=(2.5 * len(batches), 2.2 * len(tiers)),
+        sharex=True,
+        sharey=True,
+        squeeze=False,
+    )
+    for i, tier in enumerate(tiers):
+        for j, b in enumerate(batches):
+            ax = axes[i, j]
+            for pol, style in POLICY_STYLE.items():
+                part = r[(r.slow_tier == tier) & (r.batch_size == b) & (r.cache_policy == pol)]
+                part = part.sort_values("fast_tier_fraction")
+                ax.plot(part.fast_tier_fraction, part.time_per_layer_us, ms=4, **style)
+            _pct_axis(ax, fractions)
+            ax.set_yscale("log")
+            ax.set_title(f"{TIER_NAME[tier]}\nbatch {b}", fontsize=9)
+            if i == len(tiers) - 1:
+                ax.set_xlabel("fast tier size (% of experts)")
+        axes[i, 0].set_ylabel("time per layer (µs)")
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", ncol=2, bbox_to_anchor=(0.5, 1.04))
+    fig.tight_layout()
+    save(fig, out, f"fig_sim_time_vs_cache_{domain}")
+
+
+def time_breakdown(
+    res: pd.DataFrame,
+    out: Path,
+    domain: str = "prose",
+    batch: int = 64,
+    fraction: float = 0.125,
+    devices: int = 8,
+) -> None:
+    """Stacked time per layer for the 2x2 grid, one panel per slow tier."""
+    parts = [
+        ("compute_us", "compute (HBM reads)", BLUE),
+        ("all_to_all_us", "all-to-all", ORANGE),
+        ("demand_loads_us", "demand loads (misses)", AQUA),
+        ("exposed_prefetch_us", "prefetch not hidden", YELLOW),
+    ]
+    r = res[
+        (res.domain == domain)
+        & (res.batch_size == batch)
+        & (res.fast_tier_fraction == fraction)
+        & (res.num_devices == devices)
+    ]
+    tiers = [t for t in TIER_NAME if t in set(r.slow_tier)]
+    combos = [(p, c) for p in PLACEMENT_NAME for c in POLICY_STYLE]
+    names = [
+        f"{PLACEMENT_NAME[p]} + {POLICY_STYLE[c]['label'].replace('LRU + predictor ', '')}"
+        for p, c in combos
+    ]
+    fig, axes = plt.subplots(1, len(tiers), figsize=(4.2 * len(tiers), 2.4), squeeze=False)
+    for ax, tier in zip(axes[0], tiers, strict=True):
+        for y, (p, c) in enumerate(combos):
+            row = r[(r.slow_tier == tier) & (r.placement == p) & (r.cache_policy == c)].iloc[0]
+            left = 0.0
+            for col, label, color in parts:
+                ax.barh(
+                    y,
+                    row[col],
+                    left=left,
+                    color=color,
+                    height=0.6,
+                    label=label,
+                    edgecolor="white",
+                    linewidth=1,
+                )
+                left += row[col]
+            ax.text(left, y, f" {left:,.0f}", va="center", color=INK, fontsize=8)
+        ax.set_yticks(range(len(combos)), names)
+        ax.invert_yaxis()
+        ax.set_title(TIER_NAME[tier], fontsize=9)
+        ax.set_xlabel("time per layer (µs)")
+        ax.grid(axis="y", visible=False)
+        ax.set_xlim(0, ax.get_xlim()[1] * 1.15)
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(
+        handles[: len(parts)],
+        labels[: len(parts)],
+        loc="upper center",
+        ncol=len(parts),
+        bbox_to_anchor=(0.5, 1.08),
+    )
+    fig.suptitle(
+        f"{domain}, batch {batch}, fast tier {fraction * 100:g}%, {devices} devices",
+        y=-0.04,
+        fontsize=8,
+        color=INK_2,
+    )
+    fig.tight_layout()
+    save(fig, out, f"fig_sim_time_breakdown_{domain}_b{batch}")
+
+
+def placement_tradeoff(res: pd.DataFrame, out: Path, devices: int = 8) -> None:
+    """All experts resident: all-to-all bytes, load imbalance and time, random vs
+    topology-aware placement."""
+    r = res[
+        (res.fast_tier_fraction == 1.0) & (res.cache_policy == "lru") & (res.num_devices == devices)
+    ]
+    r = r[r.slow_tier == r.slow_tier.iloc[0]]  # nothing is loaded, so the tier is irrelevant
+    groups = [(d, b) for d in _domains(r) for b in sorted(r.batch_size.unique())]
+    metrics = [
+        ("a2a_KB_per_token_layer", "all-to-all KB per token per layer"),
+        ("load_imbalance", "load imbalance (max / mean)"),
+        ("time_per_layer_us", "time per layer (µs)"),
+    ]
+    x = np.arange(len(groups))
+    w = 0.38
+    fig, axes = plt.subplots(1, len(metrics), figsize=(3.4 * len(metrics), 2.6))
+    for ax, (col, label) in zip(axes, metrics, strict=True):
+        for k, (pl, color) in enumerate([("random", ORANGE), ("topology_aware", BLUE)]):
+            vals = [
+                r[(r.domain == d) & (r.batch_size == b) & (r.placement == pl)][col].iloc[0]
+                for d, b in groups
+            ]
+            ax.bar(
+                x + (k - 0.5) * w,
+                vals,
+                w,
+                color=color,
+                label=PLACEMENT_NAME[pl],
+                edgecolor="white",
+                linewidth=1,
+            )
+        ax.set_xticks(x, [f"{d}\nB={b}" for d, b in groups], fontsize=7)
+        ax.set_title(label, fontsize=9)
+        ax.grid(axis="x", visible=False)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", ncol=2, bbox_to_anchor=(0.5, 1.06))
+    fig.tight_layout()
+    save(fig, out, "fig_sim_placement_tradeoff")
+
+
+def simulation_figures(res: pd.DataFrame, out: Path) -> None:
+    hit_rate_vs_cache(res, out)
+    for domain in _domains(res):
+        time_vs_cache(res, out, domain)
+        time_breakdown(res, out, domain)
+    placement_tradeoff(res, out)

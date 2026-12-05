@@ -62,6 +62,9 @@ committed. Simulation outputs go to `results/`, which is not committed either.
 3. Run the simulation grid in `configs/grid.yaml` (about 20 s on a laptop):
    `python -m moe_sim.sweep --out results/sweep`. Each run's full config is saved next to
    `results.csv`, so any row can be reproduced on its own.
+4. Rebuild every report figure and the headline numbers: run all of `notebooks/figures.ipynb`
+   (it runs steps 2 and 3 itself). Figures land in `results/characterization/` and
+   `results/figures/` as PNG and PDF.
 
 ## Author
 
