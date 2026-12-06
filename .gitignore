@@ -9,8 +9,13 @@ venv/
 .ipynb_checkpoints/
 
 # Local data, model downloads, routing traces and outputs (large / regenerable)
-data/
-traces/
-results/
+/data/
+/traces/
+/results/
 *.pt
 *.safetensors
+
+# Packaging / tool caches
+*.egg-info/
+.pytest_cache/
+.ruff_cache/

@@ -1,0 +1,54 @@
+# Base configuration. Every run = this file + one point of configs/grid.yaml.
+# Every hardware number cites its source; values marked ASSUMPTION are my own choices
+# and must be stated as such in the report.
+
+model:
+  # OLMoE-1B-7B (allenai/OLMoE-1B-7B-0924). Checked against its config.json on 2026-12-04;
+  # collect.py records the values again in the trace's .json sidecar.
+  name: allenai/OLMoE-1B-7B-0924
+  num_layers: 16
+  num_experts: 64          # routed experts per MoE layer
+  top_k: 8
+  hidden_size: 2048
+  expert_intermediate_size: 1024
+  dtype_bytes: 2           # fp16 weights and activations
+
+traces:
+  path: data/traces/olmoe_traces.parquet
+  # The predictor is fitted on the first part of the trace and evaluated on the rest,
+  # so hit rates are not inflated by testing on the training data.
+  train_fraction: 0.5
+  domains: [prose, code]
+
+simulator:
+  num_devices: 8
+  placement: random        # random | round_robin | topology_aware
+  cache_policy: lru        # lru | lru_prefetch
+  batch_size: 16           # tokens decoded together per step
+  # Fast tier capacity as a fraction of the experts a device owns (across all layers).
+  fast_tier_fraction: 0.25
+  prefetch_k: 8            # guesses per token when measuring predictor recall (Stage 2)
+  # Prefetch an expert when the predictor says the batch uses it with at least this probability.
+  prefetch_threshold: 0.5
+  seed: 0
+
+bandwidth_GBps:
+  # Pre-gated MoE (Hwang et al., ISCA 2024): PCIe Gen4 host-to-GPU link.
+  pcie_gen4: 32
+  # SambaNova SN40L (Prabhakar et al., MICRO 2024): DDR->HBM copy, per node, "above 1 TB/s".
+  ddr_to_hbm: 1000
+  # Insights into DeepSeek-V3 (Zhao et al., ISCA 2025): 400 Gb/s InfiniBand NIC, ~40-50 GB/s effective.
+  infiniband: 40
+  # Insights into DeepSeek-V3 (Zhao et al., ISCA 2025): H800 NVLink, 160-400 GB/s range.
+  nvlink: 400
+  # ASSUMPTION: H100 HBM3 bandwidth, the same figure used on slide 4 (3.35 TB/s).
+  # (SN40L reports ~1.8 TB/s HBM per socket.)
+  hbm: 3350
+
+cost:
+  # Which link the all-to-all uses and which link refills the fast tier.
+  link: nvlink             # key into bandwidth_GBps
+  slow_tier: pcie_gen4     # key into bandwidth_GBps
+  fast_tier: hbm           # expert weights are read from here at every use
+  # ASSUMPTION: H100-class dense FP16 peak, the same figure used on slide 4 (~990 TFLOP/s).
+  peak_tflops: 990

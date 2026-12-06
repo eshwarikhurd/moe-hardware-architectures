@@ -1,0 +1,2 @@
+# Simulator + tests + plotting (local). For trace collection on Colab use: pip install -e ".[traces]"
+-e .[dev,plots]

@@ -1,0 +1,12 @@
+# Sweep definition. Keys are dotted paths into base.yaml; the grid is their Cartesian product.
+# 2 placements x 2 policies x 3 batch sizes x 5 cache sizes x 2 device counts x 2 slow tiers
+# = 240 runs.
+base: base.yaml
+sweep:
+  simulator.placement: [random, topology_aware]
+  simulator.cache_policy: [lru, lru_prefetch]
+  simulator.batch_size: [1, 16, 64]
+  simulator.fast_tier_fraction: [0.0625, 0.125, 0.25, 0.5, 1.0]  # 1.0 = all experts resident in HBM
+  simulator.num_devices: [4, 8]
+  # Slow tier: host DRAM over PCIe Gen4 (Pre-gated MoE) vs DDR->HBM (SambaNova SN40L).
+  cost.slow_tier: [pcie_gen4, ddr_to_hbm]
